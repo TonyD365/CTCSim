@@ -1,0 +1,2305 @@
+<!DOCTYPE html>
+
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CTC 调度集中系统 v3.0 模拟</title>
+<style>
+    /* ========== 全局变量与重置 ========== */
+    :root {
+        --bg-primary: #050810;
+        --bg-panel: #0a1322;
+        --bg-elevated: #0f1c30;
+        --border-line: #1a2c47;
+        --border-bright: #2a4670;
+
+```
+    --text-primary: #d8e4f5;
+    --text-dim: #6b7d96;
+    --text-bright: #ffffff;
+
+    --accent-blue: #4a9eff;
+    --accent-cyan: #00d4ff;
+
+    --signal-green: #00ff66;
+    --signal-red: #ff2a3d;
+    --signal-yellow: #ffd23f;
+    --signal-white: #ffffff;
+    --signal-blue: #4a9eff;
+
+    --track-occupied: #ff2a3d;
+    --track-locked: #ffd23f;
+    --track-free: #4a5a72;
+    --track-route: #ffffff;
+
+    --status-ok: #00d96e;
+    --status-warn: #ff9a1a;
+    --status-error: #ff2a3d;
+
+    --font-display: 'Orbitron', 'Impact', sans-serif;
+    --font-mono: 'JetBrains Mono', 'Cascadia Code', 'Consolas', monospace;
+    --font-cn: 'Microsoft YaHei', '微软雅黑', '思源黑体', sans-serif;
+}
+
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+html, body {
+    height: 100%;
+    overflow: hidden;
+    background: var(--bg-primary);
+    color: var(--text-primary);
+    font-family: var(--font-cn);
+    font-size: 13px;
+    user-select: none;
+    -webkit-font-smoothing: antialiased;
+}
+
+body {
+    background:
+        radial-gradient(circle at 20% 0%, rgba(74, 158, 255, 0.04) 0%, transparent 50%),
+        radial-gradient(circle at 80% 100%, rgba(0, 212, 255, 0.03) 0%, transparent 50%),
+        var(--bg-primary);
+}
+
+/* ========== 主布局 ========== */
+.app {
+    display: grid;
+    grid-template-rows: 44px 1fr 200px 28px;
+    height: 100vh;
+    gap: 2px;
+    background: var(--border-line);
+}
+
+/* ========== 顶部状态栏 ========== */
+.topbar {
+    background: linear-gradient(180deg, #0c1830 0%, #060d1c 100%);
+    display: flex;
+    align-items: center;
+    padding: 0 16px;
+    border-bottom: 1px solid var(--border-bright);
+    position: relative;
+}
+
+.topbar::before {
+    content: '';
+    position: absolute;
+    left: 0; right: 0; bottom: -1px;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, var(--accent-cyan) 50%, transparent);
+    opacity: 0.5;
+}
+
+.logo {
+    font-family: var(--font-display);
+    font-weight: 900;
+    font-size: 18px;
+    letter-spacing: 3px;
+    color: var(--accent-cyan);
+    text-shadow: 0 0 12px rgba(0, 212, 255, 0.5);
+    margin-right: 14px;
+}
+
+.logo-sub {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--text-dim);
+    letter-spacing: 1px;
+    margin-right: 24px;
+}
+
+.top-divider {
+    width: 1px;
+    height: 22px;
+    background: var(--border-bright);
+    margin: 0 14px;
+}
+
+.top-info {
+    display: flex;
+    gap: 18px;
+    flex: 1;
+}
+
+.top-item {
+    display: flex;
+    flex-direction: column;
+    font-size: 10px;
+}
+
+.top-item-label {
+    color: var(--text-dim);
+    letter-spacing: 1px;
+    font-size: 9px;
+    text-transform: uppercase;
+}
+
+.top-item-value {
+    color: var(--text-primary);
+    font-family: var(--font-mono);
+    font-weight: 600;
+    font-size: 12px;
+    margin-top: 1px;
+}
+
+.top-clock {
+    font-family: var(--font-mono);
+    font-weight: 700;
+    font-size: 16px;
+    color: var(--signal-green);
+    text-shadow: 0 0 8px rgba(0, 255, 102, 0.4);
+    letter-spacing: 1.5px;
+}
+
+.top-status {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+}
+
+.status-pill {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 9px;
+    border-radius: 2px;
+    background: rgba(0, 217, 110, 0.1);
+    border: 1px solid rgba(0, 217, 110, 0.3);
+    font-size: 10px;
+    font-family: var(--font-mono);
+    color: var(--status-ok);
+}
+
+.status-pill.warn {
+    background: rgba(255, 154, 26, 0.1);
+    border-color: rgba(255, 154, 26, 0.3);
+    color: var(--status-warn);
+}
+
+.status-dot {
+    width: 6px; height: 6px;
+    border-radius: 50%;
+    background: currentColor;
+    box-shadow: 0 0 6px currentColor;
+    animation: pulse 1.6s infinite;
+}
+
+@keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.4; }
+}
+
+/* ========== 主中央区域 ========== */
+.main {
+    display: grid;
+    grid-template-columns: 1fr 320px;
+    gap: 2px;
+    background: var(--border-line);
+    overflow: hidden;
+}
+
+.yard-panel {
+    background: var(--bg-panel);
+    position: relative;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+}
+
+.panel-header {
+    display: flex;
+    align-items: center;
+    padding: 8px 14px;
+    background: linear-gradient(180deg, #0e1a2e 0%, #0a1322 100%);
+    border-bottom: 1px solid var(--border-line);
+}
+
+.panel-title {
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--accent-cyan);
+    letter-spacing: 2px;
+}
+
+.panel-title::before {
+    content: '▎';
+    color: var(--accent-cyan);
+    margin-right: 4px;
+}
+
+.panel-meta {
+    margin-left: auto;
+    font-family: var(--font-mono);
+    font-size: 10px;
+    color: var(--text-dim);
+    letter-spacing: 1px;
+}
+
+.yard-svg-wrap {
+    flex: 1;
+    overflow: hidden;
+    position: relative;
+    background:
+        linear-gradient(to bottom, transparent 95%, rgba(74, 158, 255, 0.02) 100%),
+        radial-gradient(circle at 50% 50%, #0c1828 0%, #050810 100%);
+}
+
+.yard-svg-wrap::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background-image:
+        linear-gradient(rgba(74, 158, 255, 0.04) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(74, 158, 255, 0.04) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events: none;
+}
+
+#yard-svg {
+    width: 100%;
+    height: 100%;
+    display: block;
+}
+
+/* ========== 站场SVG样式 ========== */
+.station-label {
+    font-family: var(--font-cn);
+    font-size: 14px;
+    font-weight: 700;
+    fill: var(--accent-cyan);
+    text-anchor: middle;
+    letter-spacing: 2px;
+}
+
+.station-label-en {
+    font-family: var(--font-mono);
+    font-size: 9px;
+    fill: var(--text-dim);
+    text-anchor: middle;
+    letter-spacing: 1px;
+}
+
+.track {
+    stroke: var(--track-free);
+    stroke-width: 4;
+    fill: none;
+    transition: stroke 0.2s, filter 0.2s;
+}
+
+.track.occupied {
+    stroke: var(--track-occupied);
+    filter: drop-shadow(0 0 4px var(--track-occupied));
+}
+
+.track.route-locked {
+    stroke: var(--track-locked);
+    filter: drop-shadow(0 0 3px var(--track-locked));
+}
+
+.track.route-set {
+    stroke: var(--track-route);
+    filter: drop-shadow(0 0 5px var(--track-route));
+}
+
+.track-label {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    fill: var(--text-dim);
+    text-anchor: middle;
+}
+
+.platform {
+    fill: rgba(74, 158, 255, 0.08);
+    stroke: rgba(74, 158, 255, 0.3);
+    stroke-width: 1;
+}
+
+.signal {
+    cursor: pointer;
+    transition: transform 0.15s;
+}
+
+.signal:hover { transform: scale(1.15); transform-origin: center; }
+.signal:hover .signal-bulb { stroke: white; stroke-width: 1.5; }
+
+.signal-mast {
+    stroke: #6b7d96;
+    stroke-width: 1.5;
+    fill: none;
+}
+
+.signal-bulb {
+    fill: var(--signal-red);
+    stroke: #2a3a55;
+    stroke-width: 1;
+    filter: drop-shadow(0 0 3px var(--signal-red));
+    transition: fill 0.2s, filter 0.2s;
+}
+
+.signal-bulb.green {
+    fill: var(--signal-green);
+    filter: drop-shadow(0 0 4px var(--signal-green));
+}
+
+.signal-bulb.yellow {
+    fill: var(--signal-yellow);
+    filter: drop-shadow(0 0 4px var(--signal-yellow));
+}
+
+.signal-bulb.off {
+    fill: #2a3a55;
+    filter: none;
+}
+
+.signal-bulb.guide {
+    fill: var(--signal-blue);
+    filter: drop-shadow(0 0 4px var(--signal-blue));
+}
+
+.signal-label {
+    font-family: var(--font-mono);
+    font-size: 9px;
+    fill: var(--text-primary);
+    text-anchor: middle;
+    font-weight: 600;
+}
+
+.switch {
+    cursor: pointer;
+}
+
+.switch-num {
+    font-family: var(--font-mono);
+    font-size: 8px;
+    fill: var(--text-dim);
+    text-anchor: middle;
+}
+
+.train {
+    cursor: pointer;
+    transition: opacity 0.2s;
+}
+
+.train-body {
+    fill: var(--accent-cyan);
+    stroke: var(--text-bright);
+    stroke-width: 1;
+    rx: 2;
+    filter: drop-shadow(0 0 6px var(--accent-cyan));
+}
+
+.train-body.express {
+    fill: #ff5e9c;
+    filter: drop-shadow(0 0 6px #ff5e9c);
+}
+
+.train-body.cargo {
+    fill: #ff9a1a;
+    filter: drop-shadow(0 0 6px #ff9a1a);
+}
+
+.train-label {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    font-weight: 700;
+    fill: var(--text-bright);
+    text-anchor: middle;
+    pointer-events: none;
+    text-shadow: 0 0 3px rgba(0,0,0,0.8);
+}
+
+.train.selected .train-body {
+    stroke: var(--signal-yellow);
+    stroke-width: 2;
+    filter: drop-shadow(0 0 12px var(--signal-yellow));
+}
+
+.km-marker {
+    font-family: var(--font-mono);
+    font-size: 9px;
+    fill: var(--text-dim);
+    text-anchor: middle;
+}
+
+.section-name {
+    font-family: var(--font-cn);
+    font-size: 10px;
+    fill: var(--text-dim);
+    text-anchor: middle;
+    letter-spacing: 1px;
+}
+
+/* ========== 右侧信息面板 ========== */
+.side-panel {
+    background: var(--bg-panel);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+
+.side-tabs {
+    display: flex;
+    background: var(--bg-elevated);
+    border-bottom: 1px solid var(--border-line);
+}
+
+.side-tab {
+    flex: 1;
+    padding: 9px 8px;
+    text-align: center;
+    font-size: 11px;
+    cursor: pointer;
+    color: var(--text-dim);
+    border-right: 1px solid var(--border-line);
+    transition: all 0.15s;
+    letter-spacing: 1px;
+}
+
+.side-tab:last-child { border-right: none; }
+
+.side-tab:hover {
+    color: var(--text-primary);
+    background: rgba(74, 158, 255, 0.05);
+}
+
+.side-tab.active {
+    color: var(--accent-cyan);
+    background: var(--bg-panel);
+    position: relative;
+}
+
+.side-tab.active::after {
+    content: '';
+    position: absolute;
+    left: 0; right: 0; bottom: -1px;
+    height: 2px;
+    background: var(--accent-cyan);
+    box-shadow: 0 0 8px var(--accent-cyan);
+}
+
+.side-content {
+    flex: 1;
+    overflow-y: auto;
+    padding: 8px;
+}
+
+.side-content::-webkit-scrollbar { width: 6px; }
+.side-content::-webkit-scrollbar-track { background: var(--bg-elevated); }
+.side-content::-webkit-scrollbar-thumb { background: var(--border-bright); border-radius: 3px; }
+
+.tab-pane { display: none; }
+.tab-pane.active { display: block; }
+
+/* 列车列表 */
+.train-list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.train-row {
+    background: var(--bg-elevated);
+    border: 1px solid var(--border-line);
+    border-left: 3px solid var(--accent-cyan);
+    padding: 7px 10px;
+    cursor: pointer;
+    transition: all 0.15s;
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    gap: 8px;
+    align-items: center;
+}
+
+.train-row.express { border-left-color: #ff5e9c; }
+.train-row.cargo { border-left-color: #ff9a1a; }
+
+.train-row:hover {
+    border-color: var(--accent-cyan);
+    background: rgba(74, 158, 255, 0.06);
+}
+
+.train-row.selected {
+    background: rgba(255, 210, 63, 0.08);
+    border-color: var(--signal-yellow);
+    border-left-color: var(--signal-yellow);
+}
+
+.train-num {
+    font-family: var(--font-mono);
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--text-bright);
+    letter-spacing: 1px;
+}
+
+.train-info {
+    font-size: 10px;
+    color: var(--text-dim);
+    line-height: 1.5;
+}
+
+.train-info .row-name {
+    color: var(--text-primary);
+    font-weight: 500;
+}
+
+.train-status {
+    font-size: 10px;
+    padding: 2px 6px;
+    border-radius: 2px;
+    font-family: var(--font-mono);
+    background: rgba(0, 217, 110, 0.15);
+    color: var(--status-ok);
+    white-space: nowrap;
+}
+
+.train-status.delayed {
+    background: rgba(255, 154, 26, 0.15);
+    color: var(--status-warn);
+}
+
+.train-status.stopped {
+    background: rgba(107, 125, 150, 0.15);
+    color: var(--text-dim);
+}
+
+/* 操作日志 */
+.log-list {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    line-height: 1.6;
+}
+
+.log-line {
+    padding: 3px 8px;
+    border-bottom: 1px dashed rgba(74, 158, 255, 0.1);
+    display: flex;
+    gap: 8px;
+    animation: logFade 0.3s ease-out;
+}
+
+@keyframes logFade {
+    from { opacity: 0; transform: translateX(-4px); }
+    to { opacity: 1; transform: translateX(0); }
+}
+
+.log-time {
+    color: var(--text-dim);
+    flex-shrink: 0;
+}
+
+.log-tag {
+    flex-shrink: 0;
+    font-size: 9px;
+    padding: 1px 4px;
+    border-radius: 2px;
+    height: 14px;
+    line-height: 12px;
+    font-weight: 700;
+}
+
+.log-tag.INFO { background: rgba(74, 158, 255, 0.15); color: var(--accent-blue); }
+.log-tag.OK { background: rgba(0, 217, 110, 0.15); color: var(--status-ok); }
+.log-tag.WARN { background: rgba(255, 154, 26, 0.15); color: var(--status-warn); }
+.log-tag.ERR { background: rgba(255, 42, 61, 0.15); color: var(--status-error); }
+.log-tag.OP { background: rgba(255, 210, 63, 0.15); color: var(--signal-yellow); }
+
+.log-msg {
+    color: var(--text-primary);
+    word-break: break-all;
+}
+
+/* 控制面板 */
+.control-section {
+    margin-bottom: 14px;
+}
+
+.control-title {
+    font-size: 11px;
+    color: var(--text-dim);
+    margin-bottom: 6px;
+    letter-spacing: 1px;
+    padding-bottom: 4px;
+    border-bottom: 1px solid var(--border-line);
+}
+
+.btn-group {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 5px;
+}
+
+.btn {
+    background: linear-gradient(180deg, #0f1c30 0%, #0a1322 100%);
+    border: 1px solid var(--border-bright);
+    color: var(--text-primary);
+    padding: 7px 10px;
+    font-size: 11px;
+    font-family: var(--font-cn);
+    cursor: pointer;
+    transition: all 0.15s;
+    letter-spacing: 1px;
+}
+
+.btn:hover {
+    background: linear-gradient(180deg, #14253d 0%, #0e1a2e 100%);
+    border-color: var(--accent-cyan);
+    color: var(--accent-cyan);
+    box-shadow: inset 0 0 8px rgba(0, 212, 255, 0.1);
+}
+
+.btn:active { transform: scale(0.97); }
+
+.btn.primary {
+    background: linear-gradient(180deg, #1a3554 0%, #0e2342 100%);
+    border-color: var(--accent-blue);
+    color: var(--text-bright);
+}
+
+.btn.primary:hover {
+    background: linear-gradient(180deg, #234c7a 0%, #173258 100%);
+}
+
+.btn.danger { border-color: rgba(255, 42, 61, 0.4); color: #ff8898; }
+.btn.danger:hover { background: rgba(255, 42, 61, 0.1); border-color: var(--signal-red); color: var(--signal-red); }
+
+.btn:disabled { opacity: 0.4; cursor: not-allowed; }
+.btn:disabled:hover { background: linear-gradient(180deg, #0f1c30 0%, #0a1322 100%); border-color: var(--border-bright); color: var(--text-primary); box-shadow: none; }
+
+.info-box {
+    background: var(--bg-elevated);
+    border: 1px solid var(--border-line);
+    padding: 8px 10px;
+    font-size: 11px;
+    line-height: 1.7;
+    margin-bottom: 8px;
+}
+
+.info-box .ib-row {
+    display: flex;
+    justify-content: space-between;
+}
+
+.info-box .ib-label { color: var(--text-dim); }
+.info-box .ib-value { color: var(--text-bright); font-family: var(--font-mono); }
+
+/* ========== 运行图区域 ========== */
+.timetable-panel {
+    background: var(--bg-panel);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+
+.timetable-wrap {
+    flex: 1;
+    overflow-x: auto;
+    overflow-y: hidden;
+    position: relative;
+    padding: 8px 0;
+}
+
+.timetable-wrap::-webkit-scrollbar { height: 6px; }
+.timetable-wrap::-webkit-scrollbar-track { background: var(--bg-elevated); }
+.timetable-wrap::-webkit-scrollbar-thumb { background: var(--border-bright); border-radius: 3px; }
+
+#timetable-svg { display: block; height: 100%; }
+
+.tt-grid {
+    stroke: rgba(74, 158, 255, 0.08);
+    stroke-width: 1;
+}
+
+.tt-grid-major {
+    stroke: rgba(74, 158, 255, 0.18);
+}
+
+.tt-axis-label {
+    font-family: var(--font-mono);
+    font-size: 9px;
+    fill: var(--text-dim);
+}
+
+.tt-station-label {
+    font-family: var(--font-cn);
+    font-size: 11px;
+    fill: var(--accent-cyan);
+    font-weight: 600;
+}
+
+.tt-now-line {
+    stroke: var(--signal-yellow);
+    stroke-width: 1.5;
+    stroke-dasharray: 4 3;
+    filter: drop-shadow(0 0 3px var(--signal-yellow));
+}
+
+.tt-train-line {
+    fill: none;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.tt-train-line.express { stroke: #ff5e9c; }
+.tt-train-line.passenger { stroke: var(--accent-cyan); }
+.tt-train-line.cargo { stroke: #ff9a1a; }
+
+.tt-train-label {
+    font-family: var(--font-mono);
+    font-size: 9px;
+    fill: var(--text-primary);
+    font-weight: 600;
+}
+
+/* ========== 底部状态栏 ========== */
+.footer {
+    background: linear-gradient(180deg, #060d1c 0%, #040810 100%);
+    display: flex;
+    align-items: center;
+    padding: 0 14px;
+    font-family: var(--font-mono);
+    font-size: 10px;
+    color: var(--text-dim);
+    gap: 18px;
+    border-top: 1px solid var(--border-line);
+}
+
+.footer-item { display: flex; gap: 5px; align-items: center; }
+.footer-item strong { color: var(--text-primary); font-weight: 600; }
+.footer-item.spacer { flex: 1; }
+
+/* ========== 通知 ========== */
+.toast-container {
+    position: fixed;
+    top: 60px;
+    right: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    z-index: 1000;
+    pointer-events: none;
+}
+
+.toast {
+    background: var(--bg-elevated);
+    border-left: 3px solid var(--accent-cyan);
+    padding: 10px 16px;
+    font-size: 12px;
+    min-width: 240px;
+    animation: toastIn 0.25s ease-out;
+    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.4);
+}
+
+.toast.success { border-left-color: var(--status-ok); }
+.toast.warn { border-left-color: var(--status-warn); }
+.toast.error { border-left-color: var(--status-error); }
+
+@keyframes toastIn {
+    from { transform: translateX(40px); opacity: 0; }
+    to { transform: translateX(0); opacity: 1; }
+}
+
+.toast-title {
+    font-weight: 700;
+    margin-bottom: 3px;
+    font-size: 11px;
+    letter-spacing: 1px;
+}
+
+.toast-msg {
+    color: var(--text-dim);
+    font-size: 11px;
+}
+
+/* 进路办理对话框 */
+.modal-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.7);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    z-index: 2000;
+    backdrop-filter: blur(4px);
+}
+
+.modal-overlay.show { display: flex; }
+
+.modal {
+    background: var(--bg-panel);
+    border: 1px solid var(--border-bright);
+    min-width: 360px;
+    box-shadow: 0 0 40px rgba(74, 158, 255, 0.2);
+}
+
+.modal-header {
+    background: linear-gradient(180deg, #122340 0%, #0c1830 100%);
+    padding: 12px 18px;
+    border-bottom: 1px solid var(--border-bright);
+    font-size: 13px;
+    color: var(--accent-cyan);
+    font-weight: 700;
+    letter-spacing: 2px;
+}
+
+.modal-body {
+    padding: 16px 18px;
+    font-size: 12px;
+    line-height: 1.7;
+}
+
+.modal-row {
+    display: grid;
+    grid-template-columns: 90px 1fr;
+    gap: 10px;
+    margin-bottom: 8px;
+    align-items: center;
+}
+
+.modal-row label { color: var(--text-dim); font-size: 11px; }
+
+.modal-row select, .modal-row input {
+    background: var(--bg-elevated);
+    border: 1px solid var(--border-bright);
+    color: var(--text-bright);
+    padding: 6px 10px;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    outline: none;
+}
+
+.modal-row select:focus, .modal-row input:focus { border-color: var(--accent-cyan); }
+
+.modal-footer {
+    padding: 12px 18px;
+    background: var(--bg-elevated);
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    border-top: 1px solid var(--border-line);
+}
+
+/* 详情卡片 */
+.detail-card {
+    background: var(--bg-elevated);
+    border: 1px solid var(--border-bright);
+    padding: 10px 12px;
+    margin-bottom: 10px;
+}
+
+.detail-card-title {
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--text-bright);
+    margin-bottom: 4px;
+}
+
+.detail-card-sub {
+    font-size: 10px;
+    color: var(--text-dim);
+    margin-bottom: 8px;
+    font-family: var(--font-mono);
+}
+
+.detail-stats {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+    margin-top: 8px;
+}
+
+.detail-stat {
+    background: var(--bg-panel);
+    padding: 6px 8px;
+    border-left: 2px solid var(--accent-cyan);
+}
+
+.detail-stat-label {
+    font-size: 9px;
+    color: var(--text-dim);
+    letter-spacing: 1px;
+}
+
+.detail-stat-value {
+    font-family: var(--font-mono);
+    font-size: 14px;
+    color: var(--text-bright);
+    font-weight: 600;
+}
+
+/* 闪烁高亮选择起点 */
+@keyframes signalBlink {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.3; }
+}
+
+.signal.blinking { animation: signalBlink 0.6s infinite; }
+
+/* 帮助提示 */
+.help-hint {
+    position: absolute;
+    bottom: 8px;
+    right: 8px;
+    background: rgba(10, 19, 34, 0.85);
+    border: 1px solid var(--border-bright);
+    padding: 8px 12px;
+    font-size: 10px;
+    color: var(--text-dim);
+    line-height: 1.5;
+    font-family: var(--font-mono);
+    max-width: 240px;
+}
+
+.help-hint .key {
+    background: var(--bg-elevated);
+    padding: 1px 5px;
+    border: 1px solid var(--border-bright);
+    color: var(--text-primary);
+    margin: 0 2px;
+}
+```
+
+</style>
+</head>
+<body>
+<div class="app">
+
+```
+<!-- ========== 顶部状态栏 ========== -->
+<div class="topbar">
+    <div class="logo">CTC 3.0</div>
+    <div class="logo-sub">CENTRALIZED TRAFFIC CONTROL</div>
+    <div class="top-divider"></div>
+    <div class="top-info">
+        <div class="top-item">
+            <span class="top-item-label">调度台</span>
+            <span class="top-item-value">京沪高铁·上行</span>
+        </div>
+        <div class="top-item">
+            <span class="top-item-label">调度员</span>
+            <span class="top-item-value" id="dispatcher-name">Tony · 学习员</span>
+        </div>
+        <div class="top-item">
+            <span class="top-item-label">值班</span>
+            <span class="top-item-value" id="shift-info">白班 · 第03天</span>
+        </div>
+        <div class="top-item">
+            <span class="top-item-label">在途列车</span>
+            <span class="top-item-value" id="train-count" style="color: var(--accent-cyan)">0</span>
+        </div>
+        <div class="top-item">
+            <span class="top-item-label">开通进路</span>
+            <span class="top-item-value" id="route-count" style="color: var(--signal-yellow)">0</span>
+        </div>
+    </div>
+    <div class="top-clock" id="sim-clock">00:00:00</div>
+    <div class="top-divider"></div>
+    <div class="top-status">
+        <div class="status-pill"><span class="status-dot"></span>系统正常</div>
+        <div class="status-pill"><span class="status-dot"></span>网络畅通</div>
+        <div class="status-pill" id="auto-mode-pill"><span class="status-dot"></span>分散自律</div>
+    </div>
+</div>
+
+<!-- ========== 主区域 ========== -->
+<div class="main">
+    <!-- 站场图 -->
+    <div class="yard-panel">
+        <div class="panel-header">
+            <span class="panel-title">站场显示</span>
+            <span class="panel-meta" id="yard-meta">京沪高速铁路 · K1085+000 ~ K1325+000</span>
+        </div>
+        <div class="yard-svg-wrap">
+            <svg id="yard-svg" viewBox="0 0 1600 600" preserveAspectRatio="xMidYMid meet"></svg>
+            <div class="help-hint">
+                <div>点击<span style="color:var(--signal-green)">●</span>信号机办理进路</div>
+                <div>点击<span style="color:var(--accent-cyan)">▮</span>列车查看详情</div>
+                <div>键盘 <span class="key">空格</span>暂停 <span class="key">+/-</span>调速</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 右侧面板 -->
+    <div class="side-panel">
+        <div class="side-tabs">
+            <div class="side-tab active" data-tab="trains">列车</div>
+            <div class="side-tab" data-tab="control">控制</div>
+            <div class="side-tab" data-tab="logs">日志</div>
+        </div>
+        <div class="side-content">
+            <!-- 列车面板 -->
+            <div class="tab-pane active" id="pane-trains">
+                <div class="info-box" id="selected-train-info">
+                    <div style="text-align:center; color:var(--text-dim); font-size:11px; padding:8px 0;">
+                        点击列表或站场图中的列车查看详情
+                    </div>
+                </div>
+                <div class="train-list" id="train-list"></div>
+            </div>
+
+            <!-- 控制面板 -->
+            <div class="tab-pane" id="pane-control">
+                <div class="control-section">
+                    <div class="control-title">运行控制</div>
+                    <div class="btn-group">
+                        <button class="btn primary" id="btn-toggle-pause">暂 停</button>
+                        <button class="btn" id="btn-reset">重 置</button>
+                        <button class="btn" id="btn-speed-down">- 减速</button>
+                        <button class="btn" id="btn-speed-up">+ 加速</button>
+                    </div>
+                    <div class="info-box" style="margin-top:8px">
+                        <div class="ib-row"><span class="ib-label">仿真倍速</span><span class="ib-value" id="sim-speed">×60</span></div>
+                        <div class="ib-row"><span class="ib-label">运行模式</span><span class="ib-value" id="run-mode">分散自律</span></div>
+                    </div>
+                </div>
+
+                <div class="control-section">
+                    <div class="control-title">进路操作</div>
+                    <div class="btn-group">
+                        <button class="btn primary" id="btn-route">办理进路</button>
+                        <button class="btn danger" id="btn-cancel-route">取消进路</button>
+                        <button class="btn" id="btn-auto-route">自动排路</button>
+                        <button class="btn" id="btn-guide-signal">引导信号</button>
+                    </div>
+                </div>
+
+                <div class="control-section">
+                    <div class="control-title">调度命令</div>
+                    <div class="btn-group">
+                        <button class="btn" id="btn-cmd-speedlimit">临时限速</button>
+                        <button class="btn" id="btn-cmd-stop">扣车命令</button>
+                        <button class="btn" id="btn-cmd-release">放车命令</button>
+                        <button class="btn" id="btn-cmd-emergency">紧急调度</button>
+                    </div>
+                </div>
+
+                <div class="control-section">
+                    <div class="control-title">视图设置</div>
+                    <div class="btn-group">
+                        <button class="btn" id="btn-show-grid">网格</button>
+                        <button class="btn" id="btn-show-km">公里标</button>
+                    </div>
+                </div>
+
+                <div class="info-box" style="margin-top:6px;">
+                    <div class="ib-row"><span class="ib-label">系统版本</span><span class="ib-value">CTC 3.0.4</span></div>
+                    <div class="ib-row"><span class="ib-label">联锁版本</span><span class="ib-value">TYJL-Ⅱ</span></div>
+                    <div class="ib-row"><span class="ib-label">列控等级</span><span class="ib-value">CTCS-3</span></div>
+                    <div class="ib-row"><span class="ib-label">线路总长</span><span class="ib-value">240.0 km</span></div>
+                    <div class="ib-row"><span class="ib-label">线路等级</span><span class="ib-value">高速 350 km/h</span></div>
+                </div>
+            </div>
+
+            <!-- 日志面板 -->
+            <div class="tab-pane" id="pane-logs">
+                <div class="log-list" id="log-list"></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ========== 运行图区域 ========== -->
+<div class="timetable-panel">
+    <div class="panel-header">
+        <span class="panel-title">实绩运行图</span>
+        <span class="panel-meta" id="tt-meta">显示 4 小时窗口 · 实时绘制</span>
+    </div>
+    <div class="timetable-wrap" id="tt-wrap">
+        <svg id="timetable-svg" viewBox="0 0 1800 160" preserveAspectRatio="none"></svg>
+    </div>
+</div>
+
+<!-- ========== 底部 ========== -->
+<div class="footer">
+    <div class="footer-item">CPU <strong id="footer-cpu">12%</strong></div>
+    <div class="footer-item">内存 <strong id="footer-mem">2.1G/8G</strong></div>
+    <div class="footer-item">通信延时 <strong style="color:var(--status-ok)">3ms</strong></div>
+    <div class="footer-item spacer"></div>
+    <div class="footer-item" id="footer-stat">已办理进路 <strong id="footer-routes">0</strong> · 列车通过 <strong id="footer-passed">0</strong> · 准点率 <strong id="footer-onrate" style="color:var(--status-ok)">100%</strong></div>
+    <div class="footer-item">© CTC SIM v1.0 · for Tony</div>
+</div>
+```
+
+</div>
+
+<!-- 通知容器 -->
+
+<div class="toast-container" id="toast-container"></div>
+
+<!-- 进路办理对话框 -->
+
+<div class="modal-overlay" id="route-modal">
+    <div class="modal">
+        <div class="modal-header">手 动 办 理 进 路</div>
+        <div class="modal-body">
+            <div class="modal-row">
+                <label>始端信号机</label>
+                <select id="route-from"></select>
+            </div>
+            <div class="modal-row">
+                <label>终端</label>
+                <select id="route-to"></select>
+            </div>
+            <div class="modal-row">
+                <label>进路类型</label>
+                <select id="route-type">
+                    <option value="receive">接车进路</option>
+                    <option value="depart">发车进路</option>
+                    <option value="pass">通过进路</option>
+                </select>
+            </div>
+            <div style="font-size:10px;color:var(--text-dim);margin-top:8px;">
+                * 系统将检查联锁条件、邻站闭塞条件，无冲突后开放信号。
+            </div>
+        </div>
+        <div class="modal-footer">
+            <button class="btn" id="route-cancel">取消</button>
+            <button class="btn primary" id="route-confirm">确认办理</button>
+        </div>
+    </div>
+</div>
+
+<script>
+/* ============================================================
+ * CTC 调度集中模拟系统 · 核心逻辑
+ * ============================================================ */
+
+// ========== 1. 数据模型 ==========
+
+// 4 个车站，3 个区间。坐标为 SVG 内 viewBox（1600 x 600）
+const STATIONS = [
+    {
+        id: 'BJN', name: '京华南', en: 'JINGHUANAN', km: 1085,
+        x: 130, centerY: 280,
+        // 三股道：上行正线（II）、到发线（4G）、下行正线（I）
+        tracks: [
+            { id: 'BJN-II', label: 'II', y: 250, len: 100 },   // 上行正线
+            { id: 'BJN-4',  label: '4G', y: 280, len: 80 },    // 到发线
+            { id: 'BJN-I',  label: 'I',  y: 310, len: 100 }    // 下行正线
+        ]
+    },
+    {
+        id: 'LSX', name: '廊水西', en: 'LANGSHUIXI', km: 1145,
+        x: 530, centerY: 280,
+        tracks: [
+            { id: 'LSX-II', label: 'II', y: 250, len: 90 },
+            { id: 'LSX-3',  label: '3G', y: 280, len: 70 },
+            { id: 'LSX-I',  label: 'I',  y: 310, len: 90 }
+        ]
+    },
+    {
+        id: 'TJB', name: '天津北', en: 'TIANJINBEI', km: 1205,
+        x: 930, centerY: 280,
+        tracks: [
+            { id: 'TJB-II', label: 'II', y: 240, len: 100 },
+            { id: 'TJB-3',  label: '3G', y: 270, len: 80 },
+            { id: 'TJB-4',  label: '4G', y: 300, len: 80 },
+            { id: 'TJB-I',  label: 'I',  y: 330, len: 100 }
+        ]
+    },
+    {
+        id: 'JNN', name: '济南南', en: 'JINANNAN', km: 1325,
+        x: 1430, centerY: 280,
+        tracks: [
+            { id: 'JNN-II', label: 'II', y: 250, len: 100 },
+            { id: 'JNN-3',  label: '3G', y: 280, len: 80 },
+            { id: 'JNN-I',  label: 'I',  y: 310, len: 100 }
+        ]
+    }
+];
+
+// 区间（用于列车移动）
+const SECTIONS = [
+    { id: 'SEC-1', from: 'BJN', to: 'LSX', name: '京廊区间', length: 60, occupied: [] },
+    { id: 'SEC-2', from: 'LSX', to: 'TJB', name: '廊津区间', length: 60, occupied: [] },
+    { id: 'SEC-3', from: 'TJB', to: 'JNN', name: '津济区间', length: 120, occupied: [] }
+];
+
+// 信号机：每个车站咽喉两端
+// 命名规则：X(进站) S(出站)，方向用箭头表示
+const SIGNALS = [];
+function buildSignals() {
+    STATIONS.forEach((st, i) => {
+        const xL = st.x - 65;
+        const xR = st.x + 65;
+        // 上行进站（左侧，朝右），上行出站（右侧，朝右）
+        // 下行进站（右侧，朝左），下行出站（左侧，朝左）
+
+        if (i > 0) {
+            // 左侧进站信号机（接上行列车）
+            SIGNALS.push({
+                id: `${st.id}_X`, station: st.id, x: xL, y: 250 - 16,
+                dir: 'right', kind: 'home', state: 'red', label: 'X', protect: 'BJN→LSX→TJB→JNN'
+            });
+            // 左侧出站信号机（下行发车，朝左）
+            SIGNALS.push({
+                id: `${st.id}_SI`, station: st.id, x: xL, y: 310 + 16,
+                dir: 'left', kind: 'depart', state: 'red', label: 'S' + (i)*2 +1, protect: '下行发车'
+            });
+        }
+        if (i < STATIONS.length - 1) {
+            // 右侧出站信号机（上行发车，朝右）
+            SIGNALS.push({
+                id: `${st.id}_SII`, station: st.id, x: xR, y: 250 - 16,
+                dir: 'right', kind: 'depart', state: 'red', label: 'S' + ((i+1)*2), protect: '上行发车'
+            });
+            // 右侧进站信号机（接下行列车，朝左）
+            SIGNALS.push({
+                id: `${st.id}_XR`, station: st.id, x: xR, y: 310 + 16,
+                dir: 'left', kind: 'home', state: 'red', label: 'XF', protect: '下行接车'
+            });
+        }
+    });
+}
+buildSignals();
+
+// 列车数据 - 时刻表（仿真时间）
+// type: G高铁 D动车 K快速 Z直特
+const TRAINS_TEMPLATE = [
+    {
+        num: 'G1', type: 'G', name: '京沪高铁·北京南→上海虹桥', dir: 'down', maxSpeed: 350,
+        // schedule: 在每个站的 [到达, 出发]，单位分钟（自仿真00:00起）
+        schedule: [
+            { station: 'BJN', arr: 0,   dep: 8,   track: 'BJN-II' },
+            { station: 'LSX', arr: 18,  dep: 18,  track: 'LSX-II', pass: true },
+            { station: 'TJB', arr: 30,  dep: 33,  track: 'TJB-II' },
+            { station: 'JNN', arr: 58,  dep: 60,  track: 'JNN-II' }
+        ]
+    },
+    {
+        num: 'G3', type: 'G', name: '京沪高铁·北京南→上海虹桥', dir: 'down', maxSpeed: 350,
+        schedule: [
+            { station: 'BJN', arr: 12,  dep: 22,  track: 'BJN-4' },
+            { station: 'LSX', arr: 32,  dep: 35,  track: 'LSX-3' },
+            { station: 'TJB', arr: 47,  dep: 50,  track: 'TJB-3' },
+            { station: 'JNN', arr: 76,  dep: 79,  track: 'JNN-3' }
+        ]
+    },
+    {
+        num: 'G143', type: 'G', name: '京沪高铁·北京南→福州', dir: 'down', maxSpeed: 320,
+        schedule: [
+            { station: 'BJN', arr: 25,  dep: 33,  track: 'BJN-II' },
+            { station: 'LSX', arr: 43,  dep: 43,  track: 'LSX-II', pass: true },
+            { station: 'TJB', arr: 56,  dep: 58,  track: 'TJB-II' },
+            { station: 'JNN', arr: 84,  dep: 86,  track: 'JNN-II' }
+        ]
+    },
+    {
+        num: 'D2', type: 'D', name: '动车·济南南→北京南', dir: 'up', maxSpeed: 250,
+        schedule: [
+            { station: 'JNN', arr: 5,   dep: 10,  track: 'JNN-I' },
+            { station: 'TJB', arr: 38,  dep: 40,  track: 'TJB-I' },
+            { station: 'LSX', arr: 53,  dep: 55,  track: 'LSX-I' },
+            { station: 'BJN', arr: 73,  dep: 75,  track: 'BJN-I' }
+        ]
+    },
+    {
+        num: 'G6', type: 'G', name: '京沪高铁·上海虹桥→北京南', dir: 'up', maxSpeed: 350,
+        schedule: [
+            { station: 'JNN', arr: 28,  dep: 30,  track: 'JNN-I' },
+            { station: 'TJB', arr: 56,  dep: 58,  track: 'TJB-I' },
+            { station: 'LSX', arr: 70,  dep: 70,  track: 'LSX-I', pass: true },
+            { station: 'BJN', arr: 88,  dep: 90,  track: 'BJN-I' }
+        ]
+    },
+    {
+        num: 'G102', type: 'G', name: '济南南→北京南', dir: 'up', maxSpeed: 350,
+        schedule: [
+            { station: 'JNN', arr: 50,  dep: 55,  track: 'JNN-I' },
+            { station: 'TJB', arr: 80,  dep: 82,  track: 'TJB-4' },
+            { station: 'LSX', arr: 95,  dep: 95,  track: 'LSX-I', pass: true },
+            { station: 'BJN', arr: 113, dep: 115, track: 'BJN-I' }
+        ]
+    },
+    {
+        num: 'K587', type: 'K', name: '货运·北京→济南', dir: 'down', maxSpeed: 120,
+        schedule: [
+            { station: 'BJN', arr: 40,  dep: 48,  track: 'BJN-4' },
+            { station: 'LSX', arr: 78,  dep: 82,  track: 'LSX-3' },
+            { station: 'TJB', arr: 100, dep: 105, track: 'TJB-4' },
+            { station: 'JNN', arr: 152, dep: 156, track: 'JNN-3' }
+        ]
+    },
+    {
+        num: 'G15', type: 'G', name: '京沪高铁·北京南→上海虹桥', dir: 'down', maxSpeed: 350,
+        schedule: [
+            { station: 'BJN', arr: 55,  dep: 60,  track: 'BJN-II' },
+            { station: 'LSX', arr: 70,  dep: 70,  track: 'LSX-II', pass: true },
+            { station: 'TJB', arr: 82,  dep: 84,  track: 'TJB-II' },
+            { station: 'JNN', arr: 110, dep: 112, track: 'JNN-II' }
+        ]
+    },
+    {
+        num: 'G108', type: 'G', name: '上海虹桥→北京南', dir: 'up', maxSpeed: 350,
+        schedule: [
+            { station: 'JNN', arr: 75,  dep: 80,  track: 'JNN-I' },
+            { station: 'TJB', arr: 105, dep: 107, track: 'TJB-I' },
+            { station: 'LSX', arr: 119, dep: 119, track: 'LSX-I', pass: true },
+            { station: 'BJN', arr: 138, dep: 140, track: 'BJN-I' }
+        ]
+    },
+];
+
+// ========== 2. 全局运行状态 ==========
+const state = {
+    simMinutes: 0,         // 仿真时间（分钟，自基准 06:00 起）
+    simBaseHour: 6,        // 仿真起点 06:00
+    speed: 60,             // 倍速（默认 60×：1 实秒 = 1 仿真分钟）
+    paused: false,
+    lastTickReal: performance.now(),
+    accReal: 0,
+    trains: [],            // 运行中的列车
+    routes: [],            // 已办理进路 [{from, to, trackId, type, lockedAt, owner}]
+    selectedTrain: null,
+    pendingFrom: null,     // 用户点击信号机后等待选终点
+    showGrid: true,
+    showKm: true,
+    stats: {
+        totalRoutes: 0,
+        passedTrains: 0,
+        ontime: 0,
+        delayed: 0
+    }
+};
+
+// ========== 3. 工具函数 ==========
+const $ = (id) => document.getElementById(id);
+
+function formatSimTime(min) {
+    const total = state.simBaseHour * 60 + min;
+    const h = Math.floor(total / 60) % 24;
+    const m = Math.floor(total % 60);
+    const s = Math.floor((min - Math.floor(min)) * 60);
+    return `${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;
+}
+
+function getStation(id) { return STATIONS.find(s => s.id === id); }
+function getTrack(stationId, trackId) {
+    const st = getStation(stationId);
+    return st && st.tracks.find(t => t.id === trackId);
+}
+function getSignal(id) { return SIGNALS.find(s => s.id === id); }
+
+// ========== 4. 站场图 SVG 渲染 ==========
+const yardSvg = $('yard-svg');
+const SVG_NS = 'http://www.w3.org/2000/svg';
+
+function svg(tag, attrs = {}, parent = null) {
+    const el = document.createElementNS(SVG_NS, tag);
+    for (const k in attrs) el.setAttribute(k, attrs[k]);
+    if (parent) parent.appendChild(el);
+    return el;
+}
+
+function renderYard() {
+    yardSvg.innerHTML = '';
+
+    // 装饰：底部主线参考线
+    const baseGroup = svg('g', { id: 'base' }, yardSvg);
+
+    // ========== 绘制车站之间的区间线 ==========
+    for (let i = 0; i < STATIONS.length - 1; i++) {
+        const a = STATIONS[i];
+        const b = STATIONS[i + 1];
+        const y_up = 250, y_down = 310;
+        // 上行（II 线）
+        svg('line', {
+            x1: a.x + 65, y1: y_up, x2: b.x - 65, y2: y_up,
+            class: 'track', 'data-section': SECTIONS[i].id, 'data-direction': 'up'
+        }, baseGroup);
+        // 下行（I 线）
+        svg('line', {
+            x1: a.x + 65, y1: y_down, x2: b.x - 65, y2: y_down,
+            class: 'track', 'data-section': SECTIONS[i].id, 'data-direction': 'down'
+        }, baseGroup);
+
+        // 区间名标注
+        const midX = (a.x + b.x) / 2;
+        svg('text', {
+            x: midX, y: 230, class: 'section-name'
+        }, baseGroup).textContent = SECTIONS[i].name + `  ${SECTIONS[i].length} km`;
+
+        // 公里标
+        if (state.showKm) {
+            for (let k = 1; k < 4; k++) {
+                const xk = a.x + (b.x - a.x) * k / 4;
+                svg('line', {
+                    x1: xk, y1: y_up - 5, x2: xk, y2: y_up - 12,
+                    stroke: 'rgba(74,158,255,0.3)', 'stroke-width': 1
+                }, baseGroup);
+                svg('line', {
+                    x1: xk, y1: y_down + 5, x2: xk, y2: y_down + 12,
+                    stroke: 'rgba(74,158,255,0.3)', 'stroke-width': 1
+                }, baseGroup);
+                const km = a.km + (b.km - a.km) * k / 4;
+                svg('text', { x: xk, y: 225, class: 'km-marker' }, baseGroup).textContent = `K${km.toFixed(0)}`;
+            }
+        }
+    }
+
+    // ========== 绘制车站 ==========
+    STATIONS.forEach((st, idx) => {
+        const g = svg('g', { 'data-station': st.id }, yardSvg);
+
+        // 车站背景框
+        svg('rect', {
+            x: st.x - 70, y: 180, width: 140, height: 220,
+            fill: 'rgba(74, 158, 255, 0.025)',
+            stroke: 'rgba(74, 158, 255, 0.2)',
+            'stroke-width': 1, 'stroke-dasharray': '3 2'
+        }, g);
+
+        // 车站名
+        svg('text', {
+            x: st.x, y: 200, class: 'station-label'
+        }, g).textContent = st.name;
+        svg('text', {
+            x: st.x, y: 213, class: 'station-label-en'
+        }, g).textContent = `${st.en} · K${st.km}`;
+
+        // 站台示意（中间股道两侧）
+        const middleTrack = st.tracks[Math.floor(st.tracks.length / 2)];
+        if (middleTrack) {
+            svg('rect', {
+                x: st.x - 50, y: middleTrack.y - 14, width: 100, height: 5,
+                class: 'platform'
+            }, g);
+            svg('rect', {
+                x: st.x - 50, y: middleTrack.y + 9, width: 100, height: 5,
+                class: 'platform'
+            }, g);
+        }
+
+        // 股道
+        st.tracks.forEach(tk => {
+            // 股道主线
+            svg('line', {
+                x1: st.x - 60, y1: tk.y, x2: st.x + 60, y2: tk.y,
+                class: 'track', 'data-track': tk.id
+            }, g);
+
+            // 股道编号
+            svg('text', {
+                x: st.x - 75, y: tk.y + 4, class: 'track-label'
+            }, g).textContent = tk.label;
+            svg('text', {
+                x: st.x + 75, y: tk.y + 4, class: 'track-label'
+            }, g).textContent = tk.label;
+
+            // 股道两端的连接线（咽喉到主正线）
+            const isMain = tk.label === 'I' || tk.label === 'II';
+            if (!isMain) {
+                // 到发线连接到正线
+                const yMain = tk.label.includes('II') || tk.y < st.centerY ? 250 : 310;
+                if (idx > 0) {
+                    // 左咽喉
+                    svg('line', {
+                        x1: st.x - 60, y1: tk.y, x2: st.x - 70, y2: tk.y > st.centerY ? 310 : 250,
+                        class: 'track'
+                    }, g);
+                }
+                if (idx < STATIONS.length - 1) {
+                    // 右咽喉
+                    svg('line', {
+                        x1: st.x + 60, y1: tk.y, x2: st.x + 70, y2: tk.y > st.centerY ? 310 : 250,
+                        class: 'track'
+                    }, g);
+                }
+            }
+        });
+
+        // 道岔（简化示意，画在咽喉）
+        if (idx > 0) {
+            // 左咽喉道岔
+            const swG = svg('g', { class: 'switch' }, g);
+            svg('text', { x: st.x - 60, y: 340, class: 'switch-num' }, swG).textContent = `#${idx*2-1}`;
+            svg('circle', { cx: st.x - 65, cy: 280, r: 3, fill: '#4a5a72' }, swG);
+        }
+        if (idx < STATIONS.length - 1) {
+            const swG = svg('g', { class: 'switch' }, g);
+            svg('text', { x: st.x + 60, y: 340, class: 'switch-num' }, swG).textContent = `#${idx*2}`;
+            svg('circle', { cx: st.x + 65, cy: 280, r: 3, fill: '#4a5a72' }, swG);
+        }
+    });
+
+    // ========== 信号机 ==========
+    SIGNALS.forEach(sig => {
+        const g = svg('g', {
+            class: 'signal',
+            id: `sig-${sig.id}`,
+            transform: `translate(${sig.x}, ${sig.y})`
+        }, yardSvg);
+        g.addEventListener('click', () => onSignalClick(sig));
+
+        // 信号机底座
+        svg('rect', { x: -2, y: -3, width: 4, height: 6, fill: '#2a3a55' }, g);
+        // 灯泡
+        const bulb = svg('circle', {
+            cx: sig.dir === 'right' ? 6 : -6, cy: 0, r: 5,
+            class: 'signal-bulb'
+        }, g);
+        // 杆
+        svg('line', {
+            x1: 0, y1: 0, x2: sig.dir === 'right' ? 5 : -5, y2: 0,
+            class: 'signal-mast'
+        }, g);
+        // 标签
+        svg('text', {
+            x: sig.dir === 'right' ? 12 : -12, y: 3, class: 'signal-label'
+        }, g).textContent = sig.label;
+    });
+
+    // 列车层（最上层）
+    svg('g', { id: 'trains-layer' }, yardSvg);
+}
+
+function updateSignalView(sig) {
+    const g = $(`sig-${sig.id}`);
+    if (!g) return;
+    const bulb = g.querySelector('.signal-bulb');
+    bulb.classList.remove('green', 'yellow', 'guide', 'off');
+    if (sig.state === 'green') bulb.classList.add('green');
+    else if (sig.state === 'yellow') bulb.classList.add('yellow');
+    else if (sig.state === 'guide') bulb.classList.add('guide');
+    else if (sig.state === 'off') bulb.classList.add('off');
+    // red 是默认
+}
+
+function updateTrackView(trackKey, status) {
+    // status: 'free' | 'occupied' | 'route-locked' | 'route-set'
+    const elems = yardSvg.querySelectorAll(`[data-track="${trackKey}"], [data-section="${trackKey}"]`);
+    elems.forEach(el => {
+        el.classList.remove('occupied', 'route-locked', 'route-set');
+        if (status !== 'free') el.classList.add(status);
+    });
+}
+
+// ========== 5. 列车初始化与状态机 ==========
+function initTrains() {
+    state.trains = TRAINS_TEMPLATE.map(t => ({
+        ...t,
+        state: 'pending',  // pending | atStation | departing | running | arrived | finished
+        currentIdx: 0,     // 当前 schedule 索引
+        progress: 0,       // 0~1，区间内位置
+        currentSection: null,
+        atStation: t.schedule[0].station,
+        delay: 0,
+        renderX: 0, renderY: 0,
+        history: []        // 实绩记录
+    }));
+}
+
+// 计算列车在站场图中的位置
+function computeTrainPosition(train) {
+    const sched = train.schedule;
+    const cur = sched[train.currentIdx];
+
+    if (train.state === 'pending' || train.state === 'finished') {
+        return null; // 不显示
+    }
+
+    if (train.state === 'atStation') {
+        // 在某站股道上
+        const tk = getTrack(cur.station, cur.track);
+        const st = getStation(cur.station);
+        if (!tk || !st) return null;
+        // 列车显示在站台旁
+        return { x: st.x, y: tk.y - 9, station: cur.station };
+    }
+
+    if (train.state === 'running') {
+        // 在区间，根据 progress 计算
+        const next = sched[train.currentIdx + 1];
+        if (!next) return null;
+        const a = getStation(cur.station);
+        const b = getStation(next.station);
+        const isUp = b.x < a.x; // 上行 = x 减小
+        const x = a.x + (b.x - a.x) * train.progress;
+        const y = isUp ? 310 - 9 : 250 - 9; // 上行用下行线（X减小）的反向... 这里简化处理
+        return { x, y, between: [a.id, b.id] };
+    }
+
+    return null;
+}
+
+function renderTrains() {
+    let layer = $('trains-layer');
+    if (!layer) return;
+    layer.innerHTML = '';
+
+    state.trains.forEach(train => {
+        const pos = computeTrainPosition(train);
+        if (!pos) return;
+
+        const cls = train.type === 'G' ? '' : (train.type === 'D' ? 'express' : 'cargo');
+        const g = svg('g', {
+            class: `train ${cls} ${state.selectedTrain === train.num ? 'selected' : ''}`,
+            transform: `translate(${pos.x}, ${pos.y})`,
+            'data-train': train.num
+        }, layer);
+
+        g.addEventListener('click', (e) => {
+            e.stopPropagation();
+            selectTrain(train.num);
+        });
+
+        // 车体
+        svg('rect', {
+            x: -22, y: -8, width: 44, height: 16,
+            class: 'train-body ' + cls, rx: 3
+        }, g);
+        // 头灯（小三角）
+        const headRight = (train.dir === 'down' && pos.between) || (train.atStation && train.dir === 'down');
+        svg('polygon', {
+            points: headRight ? '20,-6 20,6 24,0' : '-20,-6 -20,6 -24,0',
+            fill: '#ffffaa', opacity: 0.9
+        }, g);
+        // 车次号
+        svg('text', {
+            x: 0, y: 4, class: 'train-label'
+        }, g).textContent = train.num;
+    });
+}
+
+// ========== 6. 仿真主循环 ==========
+function tick(now) {
+    const dtReal = (now - state.lastTickReal) / 1000; // 秒
+    state.lastTickReal = now;
+
+    if (!state.paused) {
+        // 仿真分钟数 = 实秒 * (speed/60)
+        const dtSim = dtReal * (state.speed / 60);
+        state.simMinutes += dtSim;
+        updateSimulation(dtSim);
+    }
+
+    updateUIClock();
+    requestAnimationFrame(tick);
+}
+
+function updateSimulation(dtSim) {
+    // 更新每列车状态
+    state.trains.forEach(train => {
+        updateTrain(train, dtSim);
+    });
+
+    // 渲染
+    renderTrains();
+    renderTimetableNowLine();
+    updateTopStats();
+}
+
+function updateTrain(train, dtSim) {
+    const sched = train.schedule;
+    if (!sched || train.currentIdx >= sched.length) {
+        train.state = 'finished';
+        return;
+    }
+    const cur = sched[train.currentIdx];
+
+    // pending: 等待出发
+    if (train.state === 'pending') {
+        // 到达出发时间，进入 atStation
+        if (state.simMinutes >= cur.arr) {
+            train.state = 'atStation';
+            train.atStation = cur.station;
+            train.currentTrack = cur.track;
+            log('OK', `${train.num} ${cur.station === sched[0].station ? '始发' : '到达'} ${getStation(cur.station).name} ${cur.track.split('-')[1]}道`);
+        }
+        return;
+    }
+
+    // atStation: 等待发车
+    if (train.state === 'atStation') {
+        // 检查是否过站不停
+        if (cur.pass) {
+            const next = sched[train.currentIdx + 1];
+            if (!next) {
+                train.state = 'finished';
+                state.stats.passedTrains++;
+                return;
+            }
+            train.state = 'running';
+            train.progress = 0;
+            return;
+        }
+        // 到达发车时间
+        if (state.simMinutes >= cur.dep) {
+            const next = sched[train.currentIdx + 1];
+            if (!next) {
+                train.state = 'finished';
+                state.stats.passedTrains++;
+                if (train.delay <= 2) state.stats.ontime++; else state.stats.delayed++;
+                log('OK', `${train.num} 终到 ${getStation(cur.station).name}`);
+                return;
+            }
+            train.state = 'running';
+            train.progress = 0;
+            log('INFO', `${train.num} 自 ${getStation(cur.station).name} 发车`);
+        }
+        return;
+    }
+
+    // running: 在区间内
+    if (train.state === 'running') {
+        const next = sched[train.currentIdx + 1];
+        if (!next) {
+            train.state = 'finished';
+            return;
+        }
+        const sectionTime = next.arr - cur.dep;
+        if (sectionTime > 0) {
+            train.progress += dtSim / sectionTime;
+        } else {
+            train.progress += dtSim / 12; // 默认 12 分钟
+        }
+
+        if (train.progress >= 1) {
+            // 到达下一站
+            train.progress = 0;
+            train.currentIdx++;
+            const newCur = sched[train.currentIdx];
+            train.atStation = newCur.station;
+            train.currentTrack = newCur.track;
+
+            if (newCur.pass) {
+                // 直接通过，立刻又入下一区间
+                train.state = 'atStation';
+                log('INFO', `${train.num} 通过 ${getStation(newCur.station).name}`);
+            } else {
+                train.state = 'atStation';
+                train.history.push({
+                    station: newCur.station,
+                    arrPlan: newCur.arr,
+                    arrActual: state.simMinutes
+                });
+                const delay = state.simMinutes - newCur.arr;
+                if (delay > 2) {
+                    log('WARN', `${train.num} 到达 ${getStation(newCur.station).name} 晚点 ${delay.toFixed(1)} 分`);
+                    train.delay = delay;
+                } else {
+                    log('OK', `${train.num} 到达 ${getStation(newCur.station).name} ${newCur.track.split('-')[1]}道 准点`);
+                }
+
+                // 终到
+                if (train.currentIdx >= sched.length - 1) {
+                    train.state = 'finished';
+                    state.stats.passedTrains++;
+                    if (delay <= 2) state.stats.ontime++;
+                    else state.stats.delayed++;
+                    log('OK', `${train.num} 终到 ${getStation(newCur.station).name} 运行结束`);
+                }
+            }
+        }
+    }
+}
+
+// ========== 7. 进路办理逻辑 ==========
+function onSignalClick(sig) {
+    if (!state.pendingFrom) {
+        // 选择起点
+        state.pendingFrom = sig;
+        showToast('OK', '已选择始端', `${sig.id} - 请选择终端信号机或股道`);
+        // 高亮起点信号机
+        const g = $(`sig-${sig.id}`);
+        if (g) g.classList.add('blinking');
+        return;
+    }
+
+    if (state.pendingFrom.id === sig.id) {
+        // 取消选择
+        const g = $(`sig-${sig.id}`);
+        if (g) g.classList.remove('blinking');
+        state.pendingFrom = null;
+        showToast('INFO', '取消选择', '');
+        return;
+    }
+
+    // 第二次点击 - 办理进路
+    const fromSig = state.pendingFrom;
+    document.querySelectorAll('.signal.blinking').forEach(e => e.classList.remove('blinking'));
+    state.pendingFrom = null;
+    tryEstablishRoute(fromSig, sig);
+}
+
+function tryEstablishRoute(fromSig, toSig) {
+    // 简化逻辑：检查方向是否一致（同方向才能形成有效进路）
+    if (fromSig.dir !== toSig.dir) {
+        showToast('error', '进路办理失败', '信号机方向不一致，无法形成进路');
+        log('ERR', `进路 ${fromSig.id} → ${toSig.id} 方向不一致`);
+        return false;
+    }
+
+    // 检查是否已有从同一信号机办理的进路
+    if (state.routes.some(r => r.from === fromSig.id)) {
+        showToast('warn', '进路已存在', `${fromSig.id} 已办理进路`);
+        return false;
+    }
+
+    const route = {
+        id: `R-${Date.now()}`,
+        from: fromSig.id,
+        to: toSig.id,
+        type: 'manual',
+        lockedAt: state.simMinutes
+    };
+    state.routes.push(route);
+    state.stats.totalRoutes++;
+
+    // 信号开放
+    fromSig.state = 'green';
+    updateSignalView(fromSig);
+
+    showToast('success', '进路已开放', `${fromSig.id} → ${toSig.id}`);
+    log('OK', `${fromSig.id} 开放绿灯，进路 ${fromSig.id} → ${toSig.id} 锁闭`);
+
+    // 12 秒后自动复位
+    setTimeout(() => {
+        fromSig.state = 'red';
+        updateSignalView(fromSig);
+        const idx = state.routes.findIndex(r => r.id === route.id);
+        if (idx >= 0) state.routes.splice(idx, 1);
+        log('INFO', `进路 ${fromSig.id} → ${toSig.id} 解锁`);
+    }, 12000);
+
+    return true;
+}
+
+// ========== 8. UI 更新 ==========
+function updateUIClock() {
+    $('sim-clock').textContent = formatSimTime(state.simMinutes);
+}
+
+function updateTopStats() {
+    const running = state.trains.filter(t => t.state !== 'pending' && t.state !== 'finished').length;
+    $('train-count').textContent = running;
+    $('route-count').textContent = state.routes.length;
+    $('footer-routes').textContent = state.stats.totalRoutes;
+    $('footer-passed').textContent = state.stats.passedTrains;
+    const tot = state.stats.ontime + state.stats.delayed;
+    const rate = tot ? Math.round(state.stats.ontime / tot * 100) : 100;
+    $('footer-onrate').textContent = rate + '%';
+}
+
+function renderTrainList() {
+    const list = $('train-list');
+    list.innerHTML = '';
+    const sorted = [...state.trains].sort((a, b) => a.schedule[0].arr - b.schedule[0].arr);
+    sorted.forEach(t => {
+        const cls = t.type === 'G' ? '' : (t.type === 'D' ? 'express' : 'cargo');
+        const sel = state.selectedTrain === t.num ? 'selected' : '';
+        const row = document.createElement('div');
+        row.className = `train-row ${cls} ${sel}`;
+        row.dataset.train = t.num;
+        let statusTxt = '', statusCls = '';
+        switch (t.state) {
+            case 'pending':  statusTxt = `${formatSimTime(t.schedule[0].arr).slice(0,5)} 待发`; statusCls = 'stopped'; break;
+            case 'atStation':statusTxt = `停 ${getStation(t.atStation).name}`; statusCls = ''; break;
+            case 'running':  statusTxt = '运行中'; break;
+            case 'finished': statusTxt = '已终到'; statusCls = 'stopped'; break;
+        }
+        if (t.delay > 2) statusCls = 'delayed';
+
+        row.innerHTML = `
+            <div class="train-num">${t.num}</div>
+            <div class="train-info">
+                <div class="row-name">${t.name}</div>
+                <div>${t.dir === 'up' ? '↑上行' : '↓下行'} · ${t.maxSpeed} km/h</div>
+            </div>
+            <div class="train-status ${statusCls}">${statusTxt}</div>
+        `;
+        row.addEventListener('click', () => selectTrain(t.num));
+        list.appendChild(row);
+    });
+}
+
+function selectTrain(num) {
+    state.selectedTrain = num;
+    renderTrains();
+    renderTrainList();
+    renderSelectedTrainInfo();
+}
+
+function renderSelectedTrainInfo() {
+    const box = $('selected-train-info');
+    if (!state.selectedTrain) {
+        box.innerHTML = `<div style="text-align:center; color:var(--text-dim); font-size:11px; padding:8px 0;">点击列表或站场图中的列车查看详情</div>`;
+        return;
+    }
+    const t = state.trains.find(x => x.num === state.selectedTrain);
+    if (!t) return;
+
+    const cur = t.schedule[t.currentIdx];
+    const next = t.schedule[t.currentIdx + 1];
+    let curInfo = '—', nextInfo = '—';
+    if (cur) curInfo = `${getStation(cur.station).name} (${formatSimTime(cur.arr).slice(0,5)}/${formatSimTime(cur.dep).slice(0,5)})`;
+    if (next) nextInfo = `${getStation(next.station).name} (${formatSimTime(next.arr).slice(0,5)})`;
+
+    box.innerHTML = `
+        <div class="detail-card-title">${t.num}</div>
+        <div class="detail-card-sub">${t.name}</div>
+        <div style="font-size:11px; line-height:1.7;">
+            <div><span style="color:var(--text-dim)">方向：</span>${t.dir === 'up' ? '上行 ↑' : '下行 ↓'}</div>
+            <div><span style="color:var(--text-dim)">类型：</span>${{G:'高速动车',D:'动车组',K:'快速旅客',Z:'直达特快'}[t.type] || t.type}</div>
+            <div><span style="color:var(--text-dim)">最高速度：</span>${t.maxSpeed} km/h</div>
+            <div><span style="color:var(--text-dim)">当前位置：</span>${curInfo}</div>
+            <div><span style="color:var(--text-dim)">下一站：</span>${nextInfo}</div>
+            <div><span style="color:var(--text-dim)">晚点：</span><span style="color:${t.delay > 2 ? 'var(--status-warn)' : 'var(--status-ok)'}">${t.delay.toFixed(1)} 分</span></div>
+        </div>
+        <div class="detail-stats">
+            <div class="detail-stat">
+                <div class="detail-stat-label">车次状态</div>
+                <div class="detail-stat-value" style="font-size:12px;">${{pending:'待发',atStation:'停站',running:'运行',finished:'终到'}[t.state] || t.state}</div>
+            </div>
+            <div class="detail-stat">
+                <div class="detail-stat-label">已停站</div>
+                <div class="detail-stat-value">${t.history.length}</div>
+            </div>
+        </div>
+    `;
+}
+
+// ========== 9. 日志系统 ==========
+function log(tag, msg) {
+    const list = $('log-list');
+    const line = document.createElement('div');
+    line.className = 'log-line';
+    line.innerHTML = `
+        <span class="log-time">${formatSimTime(state.simMinutes).slice(0,8)}</span>
+        <span class="log-tag ${tag}">${tag}</span>
+        <span class="log-msg">${msg}</span>
+    `;
+    list.insertBefore(line, list.firstChild);
+    while (list.children.length > 200) list.removeChild(list.lastChild);
+}
+
+function showToast(type, title, msg) {
+    const c = $('toast-container');
+    const t = document.createElement('div');
+    let cls = '';
+    if (type === 'success' || type === 'OK') cls = 'success';
+    else if (type === 'WARN' || type === 'warn') cls = 'warn';
+    else if (type === 'ERR' || type === 'error') cls = 'error';
+    t.className = 'toast ' + cls;
+    t.innerHTML = `<div class="toast-title">${title}</div><div class="toast-msg">${msg}</div>`;
+    c.appendChild(t);
+    setTimeout(() => {
+        t.style.transition = 'opacity 0.4s, transform 0.4s';
+        t.style.opacity = 0;
+        t.style.transform = 'translateX(40px)';
+        setTimeout(() => t.remove(), 400);
+    }, 3000);
+}
+
+// ========== 10. 运行图（时空图） ==========
+const ttSvg = $('timetable-svg');
+const TT_W = 1800, TT_H = 160;
+const TT_PADDING = { l: 70, r: 30, t: 14, b: 22 };
+const TT_TIME_RANGE = 240; // 显示 4 小时（240 分钟）
+let ttContent = null;
+
+function renderTimetableBase() {
+    ttSvg.innerHTML = '';
+    const innerW = TT_W - TT_PADDING.l - TT_PADDING.r;
+    const innerH = TT_H - TT_PADDING.t - TT_PADDING.b;
+
+    // 站名（Y 轴）
+    STATIONS.forEach((st, i) => {
+        const y = TT_PADDING.t + (innerH * i) / (STATIONS.length - 1);
+        svg('text', {
+            x: TT_PADDING.l - 8, y: y + 4, class: 'tt-station-label',
+            'text-anchor': 'end'
+        }, ttSvg).textContent = st.name;
+        // 横线
+        svg('line', {
+            x1: TT_PADDING.l, y1: y, x2: TT_W - TT_PADDING.r, y2: y,
+            class: 'tt-grid-major'
+        }, ttSvg);
+    });
+
+    // 时间网格（每 10 分钟一条）
+    for (let m = 0; m <= TT_TIME_RANGE; m += 10) {
+        const x = TT_PADDING.l + (innerW * m) / TT_TIME_RANGE;
+        const isMajor = m % 30 === 0;
+        svg('line', {
+            x1: x, y1: TT_PADDING.t, x2: x, y2: TT_H - TT_PADDING.b,
+            class: isMajor ? 'tt-grid-major' : 'tt-grid'
+        }, ttSvg);
+        if (isMajor) {
+            svg('text', {
+                x: x, y: TT_H - TT_PADDING.b + 14, class: 'tt-axis-label',
+                'text-anchor': 'middle'
+            }, ttSvg).textContent = formatSimTime(m).slice(0, 5);
+        }
+    }
+
+    // 列车线条
+    ttContent = svg('g', { id: 'tt-content' }, ttSvg);
+
+    // 当前时间线
+    svg('line', {
+        id: 'tt-now', x1: 0, y1: TT_PADDING.t - 4, x2: 0, y2: TT_H - TT_PADDING.b + 4,
+        class: 'tt-now-line'
+    }, ttSvg);
+
+    drawTimetableTrains();
+}
+
+function drawTimetableTrains() {
+    if (!ttContent) return;
+    ttContent.innerHTML = '';
+    const innerW = TT_W - TT_PADDING.l - TT_PADDING.r;
+    const innerH = TT_H - TT_PADDING.t - TT_PADDING.b;
+
+    state.trains.forEach(t => {
+        let pts = [];
+        t.schedule.forEach(s => {
+            const stIdx = STATIONS.findIndex(x => x.id === s.station);
+            const y = TT_PADDING.t + (innerH * stIdx) / (STATIONS.length - 1);
+            const x1 = TT_PADDING.l + (innerW * Math.min(s.arr, TT_TIME_RANGE)) / TT_TIME_RANGE;
+            const x2 = TT_PADDING.l + (innerW * Math.min(s.dep, TT_TIME_RANGE)) / TT_TIME_RANGE;
+            pts.push(`${x1},${y}`);
+            if (s.arr !== s.dep) pts.push(`${x2},${y}`);
+        });
+        const cls = t.type === 'G' ? 'express' : (t.type === 'D' ? 'passenger' : 'cargo');
+        svg('polyline', {
+            points: pts.join(' '),
+            class: 'tt-train-line ' + cls
+        }, ttContent);
+        // 车次标
+        const first = t.schedule[0];
+        const stIdx = STATIONS.findIndex(x => x.id === first.station);
+        const y = TT_PADDING.t + (innerH * stIdx) / (STATIONS.length - 1);
+        const x = TT_PADDING.l + (innerW * Math.min(first.arr, TT_TIME_RANGE)) / TT_TIME_RANGE;
+        svg('text', {
+            x: x + 3, y: y - 3, class: 'tt-train-label'
+        }, ttContent).textContent = t.num;
+    });
+}
+
+function renderTimetableNowLine() {
+    const innerW = TT_W - TT_PADDING.l - TT_PADDING.r;
+    const x = TT_PADDING.l + (innerW * Math.min(state.simMinutes, TT_TIME_RANGE)) / TT_TIME_RANGE;
+    const line = $('tt-now');
+    if (line) {
+        line.setAttribute('x1', x);
+        line.setAttribute('x2', x);
+    }
+}
+
+// ========== 11. 控件交互 ==========
+function bindControls() {
+    // 标签切换
+    document.querySelectorAll('.side-tab').forEach(t => {
+        t.addEventListener('click', () => {
+            document.querySelectorAll('.side-tab').forEach(x => x.classList.remove('active'));
+            document.querySelectorAll('.tab-pane').forEach(x => x.classList.remove('active'));
+            t.classList.add('active');
+            $(`pane-${t.dataset.tab}`).classList.add('active');
+        });
+    });
+
+    // 暂停
+    $('btn-toggle-pause').addEventListener('click', () => {
+        state.paused = !state.paused;
+        $('btn-toggle-pause').textContent = state.paused ? '继续运行' : '暂  停';
+        log('OP', state.paused ? '系统暂停' : '系统恢复运行');
+    });
+
+    // 重置
+    $('btn-reset').addEventListener('click', () => {
+        if (!confirm('确认重置整个仿真？所有进度将清空。')) return;
+        state.simMinutes = 0;
+        state.routes = [];
+        state.selectedTrain = null;
+        state.stats = { totalRoutes: 0, passedTrains: 0, ontime: 0, delayed: 0 };
+        initTrains();
+        SIGNALS.forEach(s => { s.state = 'red'; updateSignalView(s); });
+        renderTrainList();
+        renderSelectedTrainInfo();
+        drawTimetableTrains();
+        log('OP', '系统重置完成');
+        showToast('OK', '重置成功', '仿真已重新开始');
+    });
+
+    // 速度
+    $('btn-speed-up').addEventListener('click', () => {
+        state.speed = Math.min(state.speed * 2, 480);
+        $('sim-speed').textContent = '×' + state.speed;
+        log('OP', `仿真速度 ×${state.speed}`);
+    });
+    $('btn-speed-down').addEventListener('click', () => {
+        state.speed = Math.max(state.speed / 2, 7.5);
+        $('sim-speed').textContent = '×' + state.speed;
+        log('OP', `仿真速度 ×${state.speed}`);
+    });
+
+    // 进路对话框
+    $('btn-route').addEventListener('click', () => {
+        const fromSel = $('route-from');
+        const toSel = $('route-to');
+        fromSel.innerHTML = '';
+        toSel.innerHTML = '';
+        SIGNALS.forEach(s => {
+            const opt = document.createElement('option');
+            opt.value = s.id;
+            opt.textContent = `${s.id} (${getStation(s.station).name} ${s.label})`;
+            fromSel.appendChild(opt.cloneNode(true));
+            toSel.appendChild(opt);
+        });
+        $('route-modal').classList.add('show');
+    });
+
+    $('route-cancel').addEventListener('click', () => {
+        $('route-modal').classList.remove('show');
+    });
+
+    $('route-confirm').addEventListener('click', () => {
+        const f = getSignal($('route-from').value);
+        const t = getSignal($('route-to').value);
+        if (f && t) tryEstablishRoute(f, t);
+        $('route-modal').classList.remove('show');
+    });
+
+    // 取消进路
+    $('btn-cancel-route').addEventListener('click', () => {
+        if (state.routes.length === 0) {
+            showToast('warn', '无进路', '当前没有已开通的进路');
+            return;
+        }
+        const r = state.routes.pop();
+        const sig = getSignal(r.from);
+        if (sig) { sig.state = 'red'; updateSignalView(sig); }
+        log('OP', `人工取消进路 ${r.from} → ${r.to}`);
+        showToast('warn', '已取消进路', `${r.from} → ${r.to}`);
+    });
+
+    // 自动排路提示
+    $('btn-auto-route').addEventListener('click', () => {
+        showToast('OK', '自动排路', '系统已开启按图自动排路');
+        log('OP', '切换至自动排路模式');
+    });
+
+    // 引导信号
+    $('btn-guide-signal').addEventListener('click', () => {
+        if (state.routes.length === 0) {
+            showToast('warn', '无可操作进路', '');
+            return;
+        }
+        const r = state.routes[state.routes.length - 1];
+        const sig = getSignal(r.from);
+        if (sig) {
+            sig.state = 'guide';
+            updateSignalView(sig);
+            log('WARN', `${r.from} 开放引导信号`);
+            showToast('warn', '已开放引导信号', '需按一致性确认');
+        }
+    });
+
+    // 调度命令按钮
+    $('btn-cmd-speedlimit').addEventListener('click', () => {
+        const km = prompt('请输入临时限速段公里标范围（如 K1145+500 ~ K1148+200）');
+        if (km) {
+            log('OP', `下达临时限速命令 [${km}] 200 km/h`);
+            showToast('OK', '调度命令已下达', '临时限速');
+        }
+    });
+    $('btn-cmd-stop').addEventListener('click', () => {
+        const num = prompt('请输入扣车列车车次');
+        if (num) {
+            log('OP', `下达扣车命令 ${num}`);
+            showToast('warn', '扣车命令已下达', num);
+        }
+    });
+    $('btn-cmd-release').addEventListener('click', () => {
+        const num = prompt('请输入放车列车车次');
+        if (num) {
+            log('OP', `下达放车命令 ${num}`);
+            showToast('OK', '放车命令已下达', num);
+        }
+    });
+    $('btn-cmd-emergency').addEventListener('click', () => {
+        log('ERR', '激活紧急调度模式');
+        showToast('error', '紧急调度', '已激活全线减速运行');
+    });
+
+    // 视图切换
+    let gridStyleEl = null;
+    $('btn-show-grid').addEventListener('click', () => {
+        const wrap = document.querySelector('.yard-svg-wrap');
+        wrap.classList.toggle('no-grid');
+        if (!gridStyleEl) {
+            gridStyleEl = document.createElement('style');
+            gridStyleEl.textContent = '.yard-svg-wrap.no-grid::before { display: none; }';
+            document.head.appendChild(gridStyleEl);
+        }
+    });
+    $('btn-show-km').addEventListener('click', () => {
+        state.showKm = !state.showKm;
+        renderYard();
+    });
+
+    // 键盘快捷键
+    document.addEventListener('keydown', (e) => {
+        if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+        if (e.code === 'Space') {
+            e.preventDefault();
+            $('btn-toggle-pause').click();
+        } else if (e.key === '+' || e.key === '=') {
+            $('btn-speed-up').click();
+        } else if (e.key === '-' || e.key === '_') {
+            $('btn-speed-down').click();
+        } else if (e.key === 'Escape') {
+            $('route-modal').classList.remove('show');
+            document.querySelectorAll('.signal.blinking').forEach(g => g.classList.remove('blinking'));
+            state.pendingFrom = null;
+        }
+    });
+
+    // 列车列表周期更新
+    setInterval(() => {
+        renderTrainList();
+        if (state.selectedTrain) renderSelectedTrainInfo();
+    }, 1000);
+
+    // 模拟硬件指标变化
+    setInterval(() => {
+        const cpu = (10 + Math.random() * 15).toFixed(0);
+        $('footer-cpu').textContent = cpu + '%';
+        const mem = (1.8 + Math.random() * 0.8).toFixed(1);
+        $('footer-mem').textContent = mem + 'G/8G';
+    }, 3000);
+}
+
+// ========== 12. 启动 ==========
+function bootstrap() {
+    log('INFO', '系统启动中...');
+    log('INFO', '加载基本运行图...');
+    log('INFO', `线路：京沪高速铁路（K1085+000 ~ K1325+000）`);
+    log('INFO', `车站：${STATIONS.map(s => s.name).join(' / ')}`);
+    log('OK', `运行图加载完成，共 ${TRAINS_TEMPLATE.length} 列车`);
+    log('OK', '与车站联锁通信建立');
+    log('OK', '与列控中心 RBC 通信正常');
+    log('OK', '系统进入分散自律模式');
+
+    renderYard();
+    initTrains();
+    renderTrainList();
+    renderTimetableBase();
+
+    bindControls();
+
+    state.lastTickReal = performance.now();
+    requestAnimationFrame(tick);
+
+    setTimeout(() => {
+        showToast('OK', '系统就绪', '欢迎使用 CTC 调度集中模拟系统');
+    }, 200);
+}
+
+window.addEventListener('DOMContentLoaded', bootstrap);
+</script>
+
+</body>
+</html>
